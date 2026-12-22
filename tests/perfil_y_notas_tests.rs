@@ -266,16 +266,55 @@ async fn estadisticas_clonar_ocultar_y_proteger_eliminacion_con_entregas() {
         .unwrap();
     let qid = quiz["id"].as_i64().unwrap();
 
-    // Estadísticas exactas
+    // Estadísticas exactas (claves canónicas + alias de ProfesorService en rep-cliente)
     let (st_e, est) = app
         .get(&format!("/api/actividades/{qid}/estadisticas"), Some(&carlos))
         .await;
     assert_eq!(st_e, StatusCode::OK);
     assert!(est["totalEstudiantes"].as_i64().unwrap() >= 6);
     assert_eq!(est["entregasRealizadas"], 3);
+    assert_eq!(est["totalEntregas"], 3);
     assert_eq!(est["enCurso"], 1);
     assert!(est["porcentajeEntregas"].as_f64().unwrap() <= 50.0);
     assert!((est["notaMinima"].as_f64().unwrap() - 1.7).abs() < 0.05);
+    assert!((est["minima"].as_f64().unwrap() - 1.7).abs() < 0.05);
+    assert_eq!(est["notaMaxima"], est["maxima"]);
+
+    // Compatibilidad cliente Qt: booleanos 0/1 en query string y POST/PUT en /profesor/respuestas/{id}/calificar
+    let admin = app.admin_token().await;
+    let (_, usuarios) = app.get("/api/admin/usuarios", Some(&admin)).await;
+    let est_id = usuarios
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["rol"] == "ESTUDIANTE")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let (st_off, u_off) = app
+        .put(&format!("/api/admin/usuarios/{est_id}/estado?activo=0"), None, Some(&admin))
+        .await;
+    assert_eq!(st_off, StatusCode::OK);
+    assert_eq!(u_off["activo"], false);
+    let (st_on, u_on) = app
+        .put(&format!("/api/admin/usuarios/{est_id}/estado?activo=1"), None, Some(&admin))
+        .await;
+    assert_eq!(st_on, StatusCode::OK);
+    assert_eq!(u_on["activo"], true);
+
+    let (_, resps) = app
+        .get(&format!("/api/profesor/actividades/{qid}/respuestas"), Some(&carlos))
+        .await;
+    let resp_id = resps.as_array().unwrap()[0]["id"].as_i64().unwrap();
+    let (st_cal_post, cal_post) = app
+        .post(
+            &format!("/api/profesor/respuestas/{resp_id}/calificar?nota=4.6"),
+            json!({}),
+            Some(&carlos),
+        )
+        .await;
+    assert_eq!(st_cal_post, StatusCode::OK);
+    assert!((cal_post["nota"].as_f64().unwrap() - 4.6).abs() < 0.05);
 
     // No se elimina actividad con entregas -> 409
     let (st_del_fail, err_del) = app

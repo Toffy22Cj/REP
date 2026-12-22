@@ -14,7 +14,7 @@ use std::sync::Arc;
 #[derive(Debug, Deserialize)]
 pub struct PeriodoQuery {
     pub anio: Option<i32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::de_bool_flexible")]
     pub todos: bool,
 }
 

@@ -481,6 +481,7 @@ pub async fn eliminar(
 
 #[derive(Debug, Deserialize)]
 pub struct ActivaQuery {
+    #[serde(deserialize_with = "crate::models::de_bool_flexible")]
     pub activa: bool,
 }
 
@@ -565,13 +566,16 @@ pub async fn calcular_estadisticas_actividad(db: &DbPool, actividad_id: i64, cur
     Ok(json!({
         "totalEstudiantes": total_est,
         "entregasRealizadas": entregadas,
+        "totalEntregas": entregadas,
         "porcentajeEntregas": porcentaje_entregas,
         "enCurso": en_curso,
         "sinIniciar": sin_iniciar,
         "revisadas": revisadas,
         "promedio": promedio,
         "notaMaxima": nota_max,
+        "maxima": nota_max,
         "notaMinima": nota_min,
+        "minima": nota_min,
         "preguntas": pregs_cnt
     }))
 }

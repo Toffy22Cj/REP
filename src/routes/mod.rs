@@ -320,7 +320,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/profesor/respuestas/{id}/calificar",
-            put(profesor::calificar_respuesta),
+            put(profesor::calificar_respuesta).post(profesor::calificar_respuesta),
         )
         .route(
             "/api/profesor/respuestas/filtrar",

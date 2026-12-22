@@ -818,6 +818,7 @@ pub async fn actualizar_usuario(
 
 #[derive(Debug, Deserialize)]
 pub struct EstadoActivoQuery {
+    #[serde(deserialize_with = "crate::models::de_bool_flexible")]
     pub activo: bool,
 }
 

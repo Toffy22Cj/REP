@@ -491,3 +491,50 @@ pub fn format_time_short(t: NaiveTime) -> String {
         t.format("%H:%M:%S").to_string()
     }
 }
+
+/// Deserializador flexible de booleanos en query strings (compatible con Spring MVC y `QString::arg(bool)` de Qt).
+/// Acepta `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (sin distinguir mayúsculas).
+pub fn de_bool_flexible<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct BoolVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for BoolVisitor {
+        type Value = bool;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("un booleano (true/false/1/0/yes/no/on/off)")
+        }
+
+        fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
+            Ok(v)
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
+            match v {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(E::custom(format!("booleano numérico inválido: {v}"))),
+            }
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+            match v {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(E::custom(format!("booleano numérico inválido: {v}"))),
+            }
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            match v.trim().to_ascii_lowercase().as_str() {
+                "true" | "1" | "yes" | "on" => Ok(true),
+                "false" | "0" | "no" | "off" => Ok(false),
+                _ => Err(E::custom(format!("valor booleano inválido: {v}"))),
+            }
+        }
+    }
+
+    deserializer.deserialize_any(BoolVisitor)
+}

@@ -1,0 +1,66 @@
+use rep_server::config::AppConfig;
+use rep_server::init_app;
+use std::net::SocketAddr;
+use tracing_subscriber::{EnvFilter, fmt};
+
+#[tokio::main]
+async fn main() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    fmt().with_env_filter(filter).init();
+
+    let config = match AppConfig::from_env() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("Error de configuración: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let port = config.port;
+    let (router, state, mut shutdown_rx) = match init_app(config).await {
+        Ok(res) => res,
+        Err(e) => {
+            tracing::error!("No se pudo inicializar el servidor REP: {e:?}");
+            std::process::exit(1);
+        }
+    };
+
+    // Iniciar descubrimiento automático en LAN (UDP + mDNS)
+    state.red.iniciar_descubrimiento();
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::error!("No se pudo enlazar el puerto {port}: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    tracing::info!(
+        "REP Server {} (Rust) escuchando en http://0.0.0.0:{port} · Panel: http://localhost:{port}/admin/",
+        rep_server::version()
+    );
+
+    let red_cleanup = state.red.clone();
+    let server = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("Señal de terminación recibida, cerrando servidor...");
+            }
+            _ = shutdown_rx.changed() => {
+                tracing::info!("Apagado solicitado desde el panel administrativo...");
+            }
+        }
+        red_cleanup.detener_descubrimiento();
+    });
+
+    if let Err(e) = server.await {
+        tracing::error!("Error del servidor HTTP: {e}");
+        std::process::exit(1);
+    }
+}

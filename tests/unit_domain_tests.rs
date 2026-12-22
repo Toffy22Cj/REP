@@ -246,3 +246,19 @@ fn generadores_reportes_pdf_excel_y_csv() {
     let csv = estudiantes_csv(&[(1, "Valentina".into(), "v@demo.edu".into(), "activo".into())]);
     assert_eq!(csv, "ID,Nombre,Correo,Estado\n1,\"Valentina\",v@demo.edu,activo");
 }
+
+#[tokio::test]
+async fn bcrypt_cost_default_alineado_con_spring_y_compatible_con_otros_costes() {
+    use rep_server::security::jwt::{DEFAULT_BCRYPT_COST, hash_password, verify_password};
+
+    assert_eq!(DEFAULT_BCRYPT_COST, 10);
+    let h10 = hash_password("Demo12345".into(), DEFAULT_BCRYPT_COST)
+        .await
+        .unwrap();
+    assert!(h10.starts_with("$2b$10$") || h10.starts_with("$2a$10$"));
+    assert!(verify_password("Demo12345".into(), h10).await.unwrap());
+
+    // También debe verificar hashes con coste diferente (p. ej. cuentas heredadas o coste 4/12)
+    let h4 = hash_password("Demo12345".into(), 4).await.unwrap();
+    assert!(verify_password("Demo12345".into(), h4).await.unwrap());
+}

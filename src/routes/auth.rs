@@ -156,6 +156,7 @@ pub async fn crear_usuario_en_bd(
     db: &DbPool,
     dto: &RegistroUsuarioDto,
     forzar_inactivo: bool,
+    bcrypt_cost: u32,
 ) -> AppResult<(UsuarioDb, UsuarioJson)> {
     let mut errs = BTreeMap::new();
     let nombre = dto.nombre.trim();
@@ -291,7 +292,7 @@ pub async fn crear_usuario_en_bd(
     }
 
     let activo = if forzar_inactivo { false } else { dto.activo };
-    let hash = hash_password(dto.contrasena.clone()).await?;
+    let hash = hash_password(dto.contrasena.clone(), bcrypt_cost).await?;
     let now = Local::now().naive_local();
     let sexo_str = dto.sexo.map(|s| s.as_str());
 
@@ -355,7 +356,8 @@ pub async fn registro_publico(
     if dto.rol.trim() != "ESTUDIANTE" {
         return Err(AppError::new(ErrorCode::REGISTRO_ROL_NO_PERMITIDO));
     }
-    let (_, user_json) = crear_usuario_en_bd(&state.db, &dto, true).await?;
+    let (_, user_json) =
+        crear_usuario_en_bd(&state.db, &dto, true, state.config.bcrypt_cost).await?;
     Ok((StatusCode::CREATED, Json(user_json)))
 }
 

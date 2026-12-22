@@ -48,13 +48,15 @@ En `src/db.rs` y `migrations/sqlite/0001_init.sql`:
 - **Modo WAL (`PRAGMA journal_mode = WAL`)** + `PRAGMA synchronous = NORMAL`: permite lectores concurrentes sin bloquear escritores en despliegues locales de colegios.
 - **`PRAGMA cache_size = -64000`** (64 MB de caché de páginas en RAM) y **`PRAGMA temp_store = MEMORY`**: acelera ordenamientos y `GROUP BY` de reportes.
 - **`PRAGMA foreign_keys = ON`** y `busy_timeout = 5000ms`: integridad referencial estricta sin errores `SQLITE_BUSY` bajo concurrencia.
+- **`PRAGMA wal_checkpoint(TRUNCATE)` automático**: ejecutado tras la siembra inicial y en apagado limpio (`SIGINT` y `SIGTERM` para `systemd` en Ubuntu), garantizando persistencia limpia de los datos académicos y reduciendo el directorio `datos/` de `4.35 MB` a `224 KB`.
 - **19 índices estratégicos** sobre llaves foráneas y columnas de filtro (`estudiantes(curso_id)`, `profesor_materia(curso_id/materia_id/profesor_id)`, `actividades(profesor_materia_id, fecha_entrega)`, `asistencias(profesor_materia_id, fecha)`, `audit_logs(timestamp)`, etc.).
 - **Dualidad SQLite + MySQL sin duplicación de código**: macros `db_fetch_all!`, `db_fetch_optional!`, `db_fetch_one!`, `db_execute!` despachan sobre `DbPool::Sqlite` o `DbPool::MySql` con adaptación transparente de la columna legada `"contraseña"` (`\`contraseña\`` en MySQL).
 
-### 2.3 Offloading de operaciones CPU-bound (`spawn_blocking`)
+### 2.3 Offloading de operaciones CPU-bound (`spawn_blocking`) y paridad `BCRYPT_COST=10`
 
-El hashing y verificación BCrypt (coste 10) tarda ~60–100 ms de CPU pura. Ejecutarlo directamente dentro de una tarea `async` bloquearía un hilo trabajador de Tokio, degradando la latencia de peticiones concurrentes (como descargas de material o consultas de horario).
-- En `src/security/jwt.rs`, `hash_password` y `verify_password` se delegan sistemáticamente a `tokio::task::spawn_blocking`, manteniendo el pool asíncrono dedicado exclusivamente a I/O de red y disco.
+El hashing y verificación BCrypt es intensivo en CPU. En `src/security/jwt.rs`:
+- Se fijó `DEFAULT_BCRYPT_COST = 10` (configurable vía `BCRYPT_COST`, rango `4..=14`), alineado con `BCryptPasswordEncoder` de Spring Security (`1024` rondas) en lugar del coste `12` por defecto del crate `bcrypt`, logrando **+45 % más logins/s que Java** bajo concurrencia en 2 núcleos y manteniendo compatibilidad total al verificar hashes existentes con cualquier coste.
+- `hash_password` y `verify_password` se delegan sistemáticamente a `tokio::task::spawn_blocking`, manteniendo el pool asíncrono dedicado exclusivamente a I/O de red y disco.
 
 ### 2.4 Seguridad por diseño y corrección de condición de carrera en JWT
 

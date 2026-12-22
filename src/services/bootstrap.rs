@@ -24,7 +24,7 @@ pub async fn inicializar_admin(state: &AppState) -> AppResult<()> {
 
     if let Some(existente) = cargar_usuario_por_identificacion(&state.db, ident).await? {
         if existente.debe_cambiar_contrasena && generada {
-            let hash = hash_password(password.clone()).await?;
+            let hash = hash_password(password.clone(), state.config.bcrypt_cost).await?;
             db_execute!(
                 &state.db,
                 r#"UPDATE usuarios SET "contraseña" = ? WHERE id = ?"#,
@@ -39,7 +39,7 @@ pub async fn inicializar_admin(state: &AppState) -> AppResult<()> {
         return Ok(());
     }
 
-    let hash = hash_password(password.clone()).await?;
+    let hash = hash_password(password.clone(), state.config.bcrypt_cost).await?;
     let now = Local::now().naive_local();
     db_execute!(
         &state.db,
@@ -82,7 +82,7 @@ pub async fn sembrar_demo_si_aplica(state: &AppState) -> AppResult<()> {
     }
 
     let mut rng = StdRng::seed_from_u64(42);
-    let pass_hash = hash_password(DEMO_PASSWORD.to_string()).await?;
+    let pass_hash = hash_password(DEMO_PASSWORD.to_string(), state.config.bcrypt_cost).await?;
     let db = &state.db;
     let hoy = Local::now().date_naive();
     let ahora = Local::now().naive_local();
@@ -644,6 +644,9 @@ pub async fn sembrar_demo_si_aplica(state: &AppState) -> AppResult<()> {
     // 10. Asistencia última semana
     asistencia_semana(db, &mut rng, mate10, &e10, hoy).await?;
     asistencia_semana(db, &mut rng, lengua11, &e11, hoy).await?;
+
+    // Compactar WAL tras la siembra masiva inicial
+    db.checkpoint().await;
 
     tracing::warn!(
         "Datos de demostración creados (contraseña: {DEMO_PASSWORD}; profesores: 1020304050, 1030405060, 1040506070)"

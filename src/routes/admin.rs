@@ -647,7 +647,8 @@ pub async fn crear_usuario(
     AdminUser(admin): AdminUser,
     AppJson(dto): AppJson<RegistroUsuarioDto>,
 ) -> AppResult<Json<UsuarioJson>> {
-    let (u, json) = crear_usuario_en_bd(&state.db, &dto, false).await?;
+    let (u, json) =
+        crear_usuario_en_bd(&state.db, &dto, false, state.config.bcrypt_cost).await?;
     auditoria::registrar(
         &state.db,
         &admin.identificacion,
@@ -783,7 +784,7 @@ pub async fn actualizar_usuario(
     };
 
     let nuevo_hash = match dto.contrasena.filter(|c| !c.trim().is_empty()) {
-        Some(c) => hash_password(c).await?,
+        Some(c) => hash_password(c, state.config.bcrypt_cost).await?,
         None => existente.contrasena_hash.clone(),
     };
 

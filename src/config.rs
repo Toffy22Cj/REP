@@ -74,6 +74,7 @@ pub struct AppConfig {
     pub static_dir: PathBuf,
     pub jwt_secret: String,
     pub jwt_expiration_ms: u64,
+    pub bcrypt_cost: u32,
     pub allowed_origins: Vec<String>,
     pub trust_proxy_headers: bool,
     pub admin_identificacion: String,
@@ -171,6 +172,7 @@ impl AppConfig {
             static_dir,
             jwt_secret,
             jwt_expiration_ms: env_u64("JWT_EXPIRATION_MS", 86_400_000),
+            bcrypt_cost: env_u32("BCRYPT_COST", 10).clamp(4, 14),
             allowed_origins,
             trust_proxy_headers: env_bool("TRUST_PROXY_HEADERS", false),
             admin_identificacion: env::var("ADMIN_IDENTIFICACION")
@@ -216,6 +218,7 @@ impl AppConfig {
             static_dir: PathBuf::from("static"),
             jwt_secret: "clave-secreta-de-pruebas-con-mas-de-32-caracteres-1234567890".to_string(),
             jwt_expiration_ms: 86_400_000,
+            bcrypt_cost: 10,
             allowed_origins: vec![
                 "http://localhost:3000".into(),
                 "http://localhost:8080".into(),

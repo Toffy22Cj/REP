@@ -98,10 +98,14 @@ impl JwtService {
     }
 }
 
+/// Coste BCrypt por defecto alineado con `BCryptPasswordEncoder` de Spring Security (10 = 1024 rondas).
+pub const DEFAULT_BCRYPT_COST: u32 = 10;
+
 /// Hash BCrypt ejecutado fuera del pool asíncrono (`spawn_blocking`) para no bloquear
 /// los hilos de Tokio durante operaciones intensivas en CPU.
-pub async fn hash_password(password: String) -> AppResult<String> {
-    tokio::task::spawn_blocking(move || bcrypt::hash(password, bcrypt::DEFAULT_COST))
+pub async fn hash_password(password: String, cost: u32) -> AppResult<String> {
+    let safe_cost = cost.clamp(4, 14);
+    tokio::task::spawn_blocking(move || bcrypt::hash(password, safe_cost))
         .await
         .map_err(|e| AppError::with_message(ErrorCode::ERROR_INTERNO, e.to_string()))?
         .map_err(|e| AppError::with_message(ErrorCode::ERROR_INTERNO, e.to_string()))

@@ -226,7 +226,7 @@ pub async fn cambiar_contrasena(
         ));
     }
 
-    let nuevo_hash = hash_password(dto.nueva).await?;
+    let nuevo_hash = hash_password(dto.nueva, state.config.bcrypt_cost).await?;
     let ahora = Local::now().naive_local();
     db_execute!(
         &state.db,

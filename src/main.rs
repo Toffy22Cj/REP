@@ -43,20 +43,38 @@ async fn main() {
     );
 
     let red_cleanup = state.red.clone();
+    let db_cleanup = state.db.clone();
     let server = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
+        #[cfg(unix)]
+        let terminate = async {
+            if let Ok(mut sig) =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            {
+                sig.recv().await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        };
+        #[cfg(not(unix))]
+        let terminate = std::future::pending::<()>();
+
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
-                tracing::info!("Señal de terminación recibida, cerrando servidor...");
+                tracing::info!("Señal SIGINT recibida, cerrando servidor...");
+            }
+            _ = terminate => {
+                tracing::info!("Señal SIGTERM recibida (systemd), cerrando servidor...");
             }
             _ = shutdown_rx.changed() => {
                 tracing::info!("Apagado solicitado desde el panel administrativo...");
             }
         }
         red_cleanup.detener_descubrimiento();
+        db_cleanup.checkpoint().await;
     });
 
     if let Err(e) = server.await {

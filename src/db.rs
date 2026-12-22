@@ -98,6 +98,18 @@ impl DbPool {
         }
         Ok(())
     }
+
+    /// Compacta y vacía el archivo WAL en SQLite (`PRAGMA wal_checkpoint(TRUNCATE)`),
+    /// garantizando consistencia en disco y reduciendo la huella de almacenamiento.
+    pub async fn checkpoint(&self) {
+        if let DbPool::Sqlite(p) = self
+            && let Err(e) = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);")
+                .execute(p)
+                .await
+        {
+            tracing::warn!("No se pudo ejecutar wal_checkpoint(TRUNCATE): {e}");
+        }
+    }
 }
 
 fn split_sql_statements(sql: &str) -> Vec<&str> {

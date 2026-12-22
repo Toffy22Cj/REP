@@ -48,10 +48,12 @@ Con `SEED_DEMO=true`, el primer arranque crea el colegio de ejemplo (contraseña
 | Estudiantes 10-A | `1098765432` … `1098765437` |
 | Estudiantes 11-A | `1098765438` … `1098765441` |
 
-### 6. Panel Administrativo y Salud
+### 6. Panel Administrativo, Red y Launcher
 
 - Panel Web: `http://localhost:8080/admin/` (usuario inicial `22`)
 - Salud: `http://localhost:8080/actuator/health`
+- Interfaz de enlace (`SERVER_HOST`): por defecto `0.0.0.0` (todos los adaptadores de red). Para uso local exclusivo (como el Modo Escritorio de `rep-launcher`), definir `SERVER_HOST=127.0.0.1` junto con `REP_DESCUBRIMIENTO=false`, `REP_MDNS=false` y `REP_HOTSPOT=false`.
+- Gestión integrada del ciclo de vida (`rep-server` + `appRep`): consultar `rep-cliente/docs/LAUNCHER.md`.
 
 ---
 

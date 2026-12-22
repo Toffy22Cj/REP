@@ -16,6 +16,7 @@ async fn main() {
         }
     };
 
+    let host = config.host;
     let port = config.port;
     let (router, state, mut shutdown_rx) = match init_app(config).await {
         Ok(res) => res,
@@ -25,20 +26,20 @@ async fn main() {
         }
     };
 
-    // Iniciar descubrimiento automático en LAN (UDP + mDNS)
+    // Iniciar descubrimiento automático en LAN (UDP + mDNS) si está habilitado
     state.red.iniciar_descubrimiento();
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let addr = SocketAddr::new(host, port);
     let listener = match tokio::net::TcpListener::bind(addr).await {
         Ok(l) => l,
         Err(e) => {
-            tracing::error!("No se pudo enlazar el puerto {port}: {e}");
+            tracing::error!("No se pudo enlazar {addr}: {e}");
             std::process::exit(1);
         }
     };
 
     tracing::info!(
-        "REP Server {} (Rust) escuchando en http://0.0.0.0:{port} · Panel: http://localhost:{port}/admin/",
+        "REP Server {} (Rust) escuchando en http://{addr} · Panel: http://localhost:{port}/admin/",
         rep_server::version()
     );
 

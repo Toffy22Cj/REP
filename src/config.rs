@@ -2,7 +2,9 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rand::RngCore;
 use std::env;
 use std::fs;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use uuid::Uuid;
 
 /// Gestión del directorio de datos local `REP_HOME` (secretos con permisos 0600).
@@ -67,6 +69,7 @@ impl RepHome {
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
+    pub host: IpAddr,
     pub port: u16,
     pub database_url: String,
     pub rep_home: RepHome,
@@ -101,6 +104,7 @@ impl AppConfig {
         let _ = dotenvy::dotenv();
         let rep_home = RepHome::from_env();
 
+        let host = parse_server_host(env::var("SERVER_HOST").ok().as_deref())?;
         let port = env_u16("SERVER_PORT", 8080);
 
         // Si DATABASE_URL está definida la usamos; si REP_PROFILE=local (o no hay DB_HOST),
@@ -165,6 +169,7 @@ impl AppConfig {
         );
 
         Ok(Self {
+            host,
             port,
             database_url,
             rep_home,
@@ -211,6 +216,7 @@ impl AppConfig {
         let storage_dir = temp_dir.join("uploads");
         let _ = fs::create_dir_all(&storage_dir);
         Self {
+            host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 8080,
             database_url: "sqlite::memory:".to_string(),
             rep_home,
@@ -277,6 +283,20 @@ fn env_u64(key: &str, default: u64) -> u64 {
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(default)
+}
+
+pub fn parse_server_host(raw: Option<&str>) -> Result<IpAddr, String> {
+    let Some(s) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    };
+    if s.eq_ignore_ascii_case("localhost") {
+        return Ok(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    }
+    IpAddr::from_str(s).map_err(|_| {
+        format!(
+            "SERVER_HOST inválido ('{s}'): use una dirección IP válida (p. ej. 0.0.0.0 o 127.0.0.1)"
+        )
+    })
 }
 
 pub fn parse_size_bytes(raw: &str, default: usize) -> usize {

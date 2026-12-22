@@ -11,20 +11,18 @@ solo instalan el cliente.
 
 ## 1. Servidor preconfigurado (perfil `local`)
 
-Los instaladores arrancan el servidor con `--spring.profiles.active=local`, que no
-requiere configurar nada:
+El servidor Rust (`rep-server`) arranca en perfil local por defecto (o con `REP_PROFILE=local`), sin requerir configuración externa:
 
-| Qué | Dónde (`REP_HOME`, por defecto `~/.rep`) |
+| Qué | Dónde (`REP_HOME`, por defecto `~/.rep` o `/var/lib/rep` con `rep-launcher`) |
 |---|---|
-| Base de datos embebida (H2, modo MySQL) | `datos/` |
-| Archivos (material, adjuntos) | `archivos/` |
-| Registros | `logs/rep-servidor.log` |
-| Secreto JWT (se genera la primera vez) | `jwt.secret` |
-| Identidad del servidor (UUID) | `servidor.id` |
+| Base de datos embebida (SQLite 3 en modo WAL) | `datos/rep.db` |
+| Archivos (material, adjuntos) | `uploads/` (o `STORAGE_DIR`) |
+| Registros (gestionados y sanitizados por `rep-launcher`) | `/var/log/rep/` o `~/.local/state/REP/logs/` |
+| Secreto JWT (se genera la primera vez, `0600`) | `jwt.secret` |
+| Identidad del servidor (UUID, `0600`) | `servidor.id` |
 | Nombre y descubrimiento | `red.properties` (se edita en Panel › Red) |
 
-**Copia de seguridad:** haga copia de la carpeta `REP_HOME` completa, con el servidor
-detenido.
+**Copia de seguridad:** utilice `rep-launcher backup` (usa la API oficial `sqlite3_backup` + `PRAGMA integrity_check`, seguro tanto en caliente con WAL como con el servidor detenido) o copie `REP_HOME` completa con el servidor detenido tras `SIGTERM` (que ejecuta `PRAGMA wal_checkpoint(TRUNCATE)`).
 
 Para usar MySQL, arranque sin el perfil `local` y defina `DB_HOST`, `DB_NAME`,
 `DB_USERNAME` y `DB_PASSWORD`.
@@ -93,7 +91,9 @@ netsh advfirewall firewall add rule name="REP Descubrimiento" dir=in action=allo
 | `REP_DESCUBRIMIENTO` | `true` | Responder y anunciarse por UDP |
 | `REP_DESCUBRIMIENTO_PUERTO` / `REP_ANUNCIO_PUERTO` | 47800 / 47801 | Puertos UDP |
 | `REP_HOTSPOT` | `true` | Permitir crear la red Wi-Fi desde el panel |
+| `SERVER_HOST` | `0.0.0.0` | Dirección IP de enlace HTTP (`127.0.0.1` en Modo Escritorio con `rep-launcher`) |
 | `SERVER_PORT` | 8080 | Puerto HTTP |
+| `STATIC_DIR` | `static` | Ruta absoluta al panel web estático (inyectada automáticamente por `rep-launcher`) |
 
 ## 4. Empaquetado
 

@@ -262,3 +262,43 @@ async fn bcrypt_cost_default_alineado_con_spring_y_compatible_con_otros_costes()
     let h4 = hash_password("Demo12345".into(), 4).await.unwrap();
     assert!(verify_password("Demo12345".into(), h4).await.unwrap());
 }
+
+#[test]
+fn server_host_default_y_validacion() {
+    use rep_server::config::parse_server_host;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    // Sin valor o vacío conserva estrictamente 0.0.0.0
+    assert_eq!(
+        parse_server_host(None).unwrap(),
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+    );
+    assert_eq!(
+        parse_server_host(Some("   ")).unwrap(),
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+    );
+    assert_eq!(
+        parse_server_host(Some("0.0.0.0")).unwrap(),
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+    );
+    // Modo escritorio (solo loopback)
+    assert_eq!(
+        parse_server_host(Some("127.0.0.1")).unwrap(),
+        IpAddr::V4(Ipv4Addr::LOCALHOST)
+    );
+    assert_eq!(
+        parse_server_host(Some("localhost")).unwrap(),
+        IpAddr::V4(Ipv4Addr::LOCALHOST)
+    );
+    // IP de interfaz LAN específica e IPv6 loopback
+    assert_eq!(
+        parse_server_host(Some("192.168.1.50")).unwrap(),
+        IpAddr::V4(Ipv4Addr::new(192, 168, 1, 50))
+    );
+    assert_eq!(
+        parse_server_host(Some("::1")).unwrap(),
+        IpAddr::V6(Ipv6Addr::LOCALHOST)
+    );
+    // Valor inválido rechazado explícitamente
+    assert!(parse_server_host(Some("no-es-una-ip")).is_err());
+}

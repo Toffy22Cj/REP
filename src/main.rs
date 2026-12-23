@@ -16,6 +16,21 @@ async fn main() {
         }
     };
 
+    // Modo verificación/migración aislada para dry-run seguro desde rep-updater (sin abrir sockets ni mDNS)
+    if std::env::args().any(|a| a == "--migrate-only") {
+        match rep_server::db::DbPool::connect(&config.database_url).await {
+            Ok(db) => {
+                db.checkpoint().await;
+                tracing::info!("Migraciones SQLx aplicadas y verificadas (--migrate-only OK)");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                tracing::error!("Fallo ejecutando migraciones SQLx (--migrate-only): {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+
     let host = config.host;
     let port = config.port;
     let (router, state, mut shutdown_rx) = match init_app(config).await {

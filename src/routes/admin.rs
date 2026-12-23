@@ -1,8 +1,10 @@
 use crate::db::{DbPool, DbRow};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::extractors::{
-    AdminUser, AppJson, AppPath, AppQuery, cargar_usuario_por_id, row_to_usuario,
+    AdminUser, AppJson, AppPath, AppQuery, cargar_usuario_por_id, resolve_auth_user,
+    row_to_usuario,
 };
+use crate::security::maintenance::DrainResult;
 use crate::models::{
     AuditLogJson, Curso, EstadoProfesor, Materia, ProfesorMateriaJson, Rol, UsuarioJson,
 };
@@ -12,7 +14,13 @@ use crate::services::auditoria;
 use crate::services::politica::validar_email_basico;
 use crate::state::AppState;
 use crate::{db_execute, db_fetch_all, db_fetch_one, db_fetch_optional};
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{ConnectInfo, State},
+    http::{Extensions, HeaderMap},
+};
+use std::net::SocketAddr;
+use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -1105,6 +1113,93 @@ pub async fn system_shutdown(
         "message": "El servidor se apagará en un momento.",
         "status": "SHUTDOWN_INITIATED"
     }))
+}
+
+async fn authorize_maintenance_control(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    peer_ip: Option<std::net::IpAddr>,
+) -> AppResult<()> {
+    // 1. Token local efímero de mantenimiento (restringido estrictamente a loopback)
+    if peer_ip.is_some_and(|ip| ip.is_loopback())
+        && let Some(tok) = headers
+            .get("x-rep-maintenance-token")
+            .and_then(|v| v.to_str().ok())
+        && state.maintenance.verify_local_token(tok)
+    {
+        return Ok(());
+    }
+
+    // 2. Alternativa: administrador autenticado (JWT o sesión web) sin cambio de contraseña pendiente
+    match resolve_auth_user(state, headers, "/api/admin/system/maintenance", true).await? {
+        Some(u) if u.debe_cambiar_contrasena => {
+            Err(AppError::new(ErrorCode::CAMBIO_CONTRASENA_OBLIGATORIO))
+        }
+        Some(u) if u.rol == Rol::ADMIN => Ok(()),
+        Some(_) => Err(AppError::new(ErrorCode::ACCESO_DENEGADO)),
+        None => Err(AppError::new(ErrorCode::NO_AUTENTICADO)),
+    }
+}
+
+fn maintenance_status_json(state: &Arc<AppState>) -> Value {
+    let maintenance = state.maintenance.is_maintenance();
+    let in_flight = state.maintenance.in_flight();
+    json!({
+        "maintenance": maintenance,
+        "markerPresent": state.maintenance.marker_present(),
+        "inFlightRequests": in_flight,
+        "activeAdminWebSessions": state.sessions.active_count(),
+        "lastAuthenticatedActivitySec": state.maintenance.seconds_since_last_auth_activity(),
+        "safeToStop": maintenance && in_flight == 0
+    })
+}
+
+pub async fn system_maintenance_status(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+) -> AppResult<Json<Value>> {
+    let peer_ip = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip());
+    authorize_maintenance_control(&state, &headers, peer_ip).await?;
+    Ok(Json(maintenance_status_json(&state)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaintenanceToggleDto {
+    pub enabled: bool,
+    pub drain_timeout_ms: Option<u64>,
+}
+
+pub async fn system_maintenance_set(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    AppJson(dto): AppJson<MaintenanceToggleDto>,
+) -> AppResult<Json<Value>> {
+    let peer_ip = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip());
+    authorize_maintenance_control(&state, &headers, peer_ip).await?;
+    if dto.enabled {
+        let timeout = Duration::from_millis(dto.drain_timeout_ms.unwrap_or(15_000).clamp(100, 120_000));
+        let drain = state.maintenance.enter_and_drain(timeout).await;
+        let drained = matches!(drain, DrainResult::Drained);
+        let mut out = maintenance_status_json(&state);
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("drained".into(), json!(drained));
+        }
+        Ok(Json(out))
+    } else {
+        state.maintenance.exit_maintenance();
+        let mut out = maintenance_status_json(&state);
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("drained".into(), json!(true));
+        }
+        Ok(Json(out))
+    }
 }
 
 pub async fn red_estado(

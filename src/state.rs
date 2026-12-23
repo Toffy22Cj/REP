@@ -2,6 +2,7 @@ use crate::config::AppConfig;
 use crate::db::DbPool;
 use crate::red::RedService;
 use crate::security::jwt::JwtService;
+use crate::security::maintenance::MaintenanceGate;
 use crate::security::primer_acceso::PrimerAccesoService;
 use crate::security::rate_limit::RateLimiter;
 use crate::security::sessions::SessionStore;
@@ -21,6 +22,7 @@ pub struct AppState {
     pub primer_acceso: PrimerAccesoService,
     pub almacenamiento: AlmacenamientoArchivos,
     pub red: Arc<RedService>,
+    pub maintenance: Arc<MaintenanceGate>,
     pub started_at: Instant,
     pub shutdown_tx: watch::Sender<bool>,
 }
@@ -38,6 +40,10 @@ impl AppState {
             config.max_file_size_bytes,
         );
         let red = RedService::new(&config);
+        let maintenance = MaintenanceGate::new(
+            config.maintenance_marker_path.clone(),
+            config.maintenance_token_path.clone(),
+        );
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
         let state = Arc::new(Self {
@@ -49,6 +55,7 @@ impl AppState {
             primer_acceso: PrimerAccesoService::new(),
             almacenamiento,
             red,
+            maintenance,
             started_at: Instant::now(),
             shutdown_tx,
         });

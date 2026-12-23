@@ -77,6 +77,12 @@ impl SessionStore {
             .retain(|_, v| now.duration_since(v.last_seen) <= SESSION_TTL);
     }
 
+    /// Devuelve el número real de sesiones web administrativas no expiradas.
+    pub fn active_count(&self) -> usize {
+        self.purge_expired();
+        self.sessions.len()
+    }
+
     pub fn extract_cookie(cookie_header: &str) -> Option<String> {
         for part in cookie_header.split(';') {
             let trimmed = part.trim();

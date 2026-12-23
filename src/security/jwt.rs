@@ -64,15 +64,14 @@ impl JwtService {
         })
     }
 
-    /// Valida firma y expiración aceptando únicamente la familia HMAC (HS256/HS384/HS512).
+    /// Valida firma y expiración exigiendo estrictamente el algoritmo HMAC configurado.
     pub fn verify_token(&self, token: &str) -> AppResult<Claims> {
         let header = jsonwebtoken::decode_header(token)
             .map_err(|_| AppError::new(ErrorCode::TOKEN_INVALIDO))?;
-        let alg = match header.alg {
-            Algorithm::HS256 | Algorithm::HS384 | Algorithm::HS512 => header.alg,
-            _ => return Err(AppError::new(ErrorCode::TOKEN_INVALIDO)),
-        };
-        let mut validation = Validation::new(alg);
+        if header.alg != self.algorithm {
+            return Err(AppError::new(ErrorCode::TOKEN_INVALIDO));
+        }
+        let mut validation = Validation::new(self.algorithm);
         validation.leeway = 0;
         validation.validate_exp = true;
 

@@ -97,6 +97,8 @@ pub struct AppConfig {
     pub red_nombre_default: Option<String>,
     pub hotspot_permitido: bool,
     pub mdns_activo: bool,
+    pub maintenance_marker_path: Option<PathBuf>,
+    pub maintenance_token_path: Option<PathBuf>,
 }
 
 impl AppConfig {
@@ -207,6 +209,30 @@ impl AppConfig {
                 .filter(|v| !v.trim().is_empty()),
             hotspot_permitido: env_bool("REP_HOTSPOT", true),
             mdns_activo: env_bool("REP_MDNS", true),
+            maintenance_marker_path: env::var("REP_MAINTENANCE_FILE")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    let run_dir = PathBuf::from("/run/rep");
+                    if run_dir.exists() {
+                        Some(run_dir.join("maintenance.json"))
+                    } else {
+                        None
+                    }
+                }),
+            maintenance_token_path: env::var("REP_MAINTENANCE_TOKEN_FILE")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    let run_dir = PathBuf::from("/run/rep");
+                    if run_dir.exists() {
+                        Some(run_dir.join("maintenance.token"))
+                    } else {
+                        None
+                    }
+                }),
         })
     }
 
@@ -247,6 +273,8 @@ impl AppConfig {
             red_nombre_default: Some("Servidor de pruebas".into()),
             hotspot_permitido: false,
             mdns_activo: false,
+            maintenance_marker_path: Some(temp_dir.join("maintenance.json")),
+            maintenance_token_path: Some(temp_dir.join("maintenance.token")),
         }
     }
 

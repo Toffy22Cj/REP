@@ -193,6 +193,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/admin/system/status", get(admin::system_status))
         .route("/api/admin/system/shutdown", post(admin::system_shutdown))
         .route(
+            "/api/admin/system/maintenance",
+            get(admin::system_maintenance_status).post(admin::system_maintenance_set),
+        )
+        .route(
             "/api/admin/red",
             get(admin::red_estado).put(admin::red_actualizar),
         )

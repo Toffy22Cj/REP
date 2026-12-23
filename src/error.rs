@@ -27,6 +27,7 @@ pub enum ErrorCode {
     LIMITE_EXCEDIDO,
     ARCHIVO_DEMASIADO_GRANDE,
     DEMASIADAS_SOLICITUDES,
+    MANTENIMIENTO_EN_CURSO,
     ERROR_INTERNO,
 
     // Autenticación / autorización
@@ -178,6 +179,7 @@ impl ErrorCode {
 
             ARCHIVO_DEMASIADO_GRANDE => StatusCode::PAYLOAD_TOO_LARGE,
             DEMASIADAS_SOLICITUDES => StatusCode::TOO_MANY_REQUESTS,
+            MANTENIMIENTO_EN_CURSO => StatusCode::SERVICE_UNAVAILABLE,
             HOTSPOT_FALLO => StatusCode::BAD_GATEWAY,
             ERROR_INTERNO | REPORTE_NO_GENERADO | ARCHIVO_NO_GUARDADO => {
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -197,6 +199,9 @@ impl ErrorCode {
             PARAMETRO_INVALIDO => "Un parámetro tiene un formato no válido",
             RECURSO_NO_ENCONTRADO => "El recurso solicitado no existe",
             RUTA_NO_ENCONTRADA => "La ruta solicitada no existe",
+            MANTENIMIENTO_EN_CURSO => {
+                "El sistema está en mantenimiento programado. Intente nuevamente en unos momentos"
+            }
             METODO_NO_PERMITIDO => "Método HTTP no permitido para esta ruta",
             CONFLICTO_DATOS => "La operación entra en conflicto con datos existentes",
             OPERACION_NO_PERMITIDA => "La operación no está permitida en el estado actual",

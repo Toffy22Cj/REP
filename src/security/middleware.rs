@@ -29,8 +29,43 @@ pub async fn security_and_rate_limit_middleware(
         .map(|ci| ci.0.ip().to_string());
     let client_ip = resolve_client_ip(req.headers(), peer_ip, state.config.trust_proxy_headers);
 
+    // 0. Puerta atómica de mantenimiento y conteo de peticiones en curso (RAII)
+    let exempt_maintenance = path.starts_with("/actuator/health")
+        || path == "/api/public/servidor"
+        || path == "/api/admin/system/maintenance"
+        || path == "/error";
+
+    let _in_flight_guard = if exempt_maintenance {
+        None
+    } else {
+        match state.maintenance.try_enter() {
+            Some(guard) => {
+                // Registro informativo de actividad autenticada reciente (no es criterio de drenado)
+                if req.headers().contains_key(header::AUTHORIZATION)
+                    || req
+                        .headers()
+                        .get(header::COOKIE)
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|c| c.contains("JSESSIONID="))
+                {
+                    state.maintenance.record_authenticated_activity();
+                }
+                Some(guard)
+            }
+            None => {
+                let mut resp = AppError::new(ErrorCode::MANTENIMIENTO_EN_CURSO)
+                    .into_response_with_path(&path);
+                resp.headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+                return add_security_headers(resp, &path);
+            }
+        }
+    };
+
     // 1. Rate limiting (excluye /actuator/health y /error)
-    let skip_rate = path.starts_with("/actuator/health") || path == "/error";
+    let skip_rate = path.starts_with("/actuator/health")
+        || path == "/error"
+        || path == "/api/admin/system/maintenance";
     let is_login = method == Method::POST
         && (path == "/api/auth/login" || path == "/admin/login");
 
